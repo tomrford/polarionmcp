@@ -24,7 +24,8 @@ Background on the code-mode pattern:
   the curated Polarion operations. The child isolate never sees the Bearer token.
 - **`read_attachment`** — read a Polarion attachment found by `code`. It accepts
   the attachment `links.content` URL, or `resourceType` plus the full JSON:API
-  attachment `id`, and returns supported image or UTF-8 text content.
+  attachment `id`, and returns supported image or UTF-8 text content. Text replies put
+  the file contents first and JSON metadata in a second text block.
 
 A typical agent flow:
 

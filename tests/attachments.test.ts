@@ -111,14 +111,22 @@ describe("attachment text selection", () => {
     );
   }
 
+  function expectText(result: Awaited<ReturnType<typeof readWith>>, text: string) {
+    expect("isError" in result && result.isError).toBeFalsy();
+    expect(result).not.toHaveProperty("structuredContent");
+    expect(result.content).toEqual([
+      { type: "text", text },
+      { type: "text", text: expect.any(String) },
+    ]);
+  }
+
   test.each(["auto", "text"] as const)(
     "reads image/svg+xml as UTF-8 text in %s mode",
     async (mode) => {
       const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>Hi</text></svg>';
       const result = await readWith(svg, "image/svg+xml; charset=utf-8", mode);
-      expect("isError" in result && result.isError).toBeFalsy();
-      expect(result.content).toEqual([{ type: "text", text: svg }]);
-      expect("structuredContent" in result && result.structuredContent).toMatchObject({
+      expectText(result, svg);
+      expect(JSON.parse(result.content[1]!.text!)).toMatchObject({
         kind: "attachment",
         mimeType: "image/svg+xml",
         byteLength: svg.length,
@@ -149,18 +157,15 @@ describe("attachment text selection", () => {
   test("reads structured +xml/+json/+yaml text types in auto mode and rejects non-UTF-8 bytes", async () => {
     const xml = '<mxfile><diagram name="Arch"/></mxfile>';
     const xmlResult = await readWith(xml, "application/vnd.jgraph.mxfile+xml");
-    expect("isError" in xmlResult && xmlResult.isError).toBeFalsy();
-    expect(xmlResult.content).toEqual([{ type: "text", text: xml }]);
+    expectText(xmlResult, xml);
 
     const json = '{"title":"Problem"}';
     const jsonResult = await readWith(json, "application/problem+json");
-    expect("isError" in jsonResult && jsonResult.isError).toBeFalsy();
-    expect(jsonResult.content).toEqual([{ type: "text", text: json }]);
+    expectText(jsonResult, json);
 
     const yaml = "openapi: 3.1.0\n";
     const yamlResult = await readWith(yaml, "application/openapi+yaml");
-    expect("isError" in yamlResult && yamlResult.isError).toBeFalsy();
-    expect(yamlResult.content).toEqual([{ type: "text", text: yaml }]);
+    expectText(yamlResult, yaml);
 
     const svgz = Uint8Array.from([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xfe]);
     const invalidUtf8 = await readWith(svgz, "image/svg+xml");
@@ -183,8 +188,7 @@ describe("attachment text selection", () => {
 
   test("declared text and SVG MIME types take precedence over magic-byte image sniffing", async () => {
     const yaml = await readWith("GIF89a", "application/example+yaml", "auto");
-    expect("isError" in yaml && yaml.isError).toBeFalsy();
-    expect(yaml.content).toEqual([{ type: "text", text: "GIF89a" }]);
+    expectText(yaml, "GIF89a");
 
     const svgAsImage = await readWith("GIF89a", "image/svg+xml", "image");
     expect("isError" in svgAsImage && svgAsImage.isError).toBe(true);

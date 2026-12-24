@@ -365,9 +365,12 @@ async function renderAttachmentResult(
     const text = decodeUtf8(bytes);
     if (typeof text === "string") {
       const payload = metadata(mimeType ?? "text/plain", bytes.length, url);
+      // Clients that prefer structuredContent would display only the metadata.
       return {
-        content: [{ type: "text" as const, text }],
-        structuredContent: payload,
+        content: [
+          { type: "text" as const, text },
+          { type: "text" as const, text: JSON.stringify(payload) },
+        ],
       };
     }
   }

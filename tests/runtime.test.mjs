@@ -168,6 +168,26 @@ test(
   },
 );
 
+test(
+  "read_attachment keeps UTF-8 text visible to clients that prefer structured results",
+  { timeout: 10_000 },
+  async (t) => {
+    const text = "<diagram>\u2603</diagram>";
+    const { url } = await fixture(t, (_request, response) => {
+      response.writeHead(200, { "content-type": "application/octet-stream" });
+      response.end(text);
+    });
+    const { body } = await call(url, "read_attachment", {
+      resourceType: "workitem_attachments",
+      resourceId: "PRJ/WI-1/1-example.xml",
+    });
+    const result = body.result;
+    assert.equal(result.structuredContent, undefined);
+    assert.deepEqual(result.content[0], { type: "text", text });
+    assert.equal(JSON.parse(result.content[1].text).byteLength, Buffer.byteLength(text));
+  },
+);
+
 test("malformed request targets cannot crash the launcher", { timeout: 10_000 }, async (t) => {
   const { url } = await fixture(t, (_request, response) => response.end());
   const status = await new Promise((resolve, reject) => {
