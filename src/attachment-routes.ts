@@ -1,16 +1,25 @@
 import { polarionConfig } from "./config";
 import { type ErrorResponse, makeError } from "./errors";
 
-export const ATTACHMENT_RESOURCE_TYPES = [
-  "document_attachments",
-  "page_attachments",
-  "workitem_attachments",
-  "testrun_attachments",
-  "testrecord_attachments",
-  "teststepresult_attachments",
-] as const;
+const COLLECTION_PATHS = {
+  document_attachments:
+    "/projects/{projectId}/spaces/{spaceId}/documents/{documentName}/attachments",
+  page_attachments: "/projects/{projectId}/spaces/{spaceId}/pages/{pageName}/attachments",
+  workitem_attachments: "/projects/{projectId}/workitems/{workItemId}/attachments",
+  testrun_attachments: "/projects/{projectId}/testruns/{testRunId}/attachments",
+  testrecord_attachments:
+    "/projects/{projectId}/testruns/{testRunId}/testrecords/{testCaseProjectId}/{testCaseId}/{iteration}/attachments",
+  teststepresult_attachments:
+    "/projects/{projectId}/testruns/{testRunId}/testrecords/{testCaseProjectId}/{testCaseId}/{iteration}/teststepresults/{testStepIndex}/attachments",
+};
+type AttachmentResourceType = keyof typeof COLLECTION_PATHS;
+export const ATTACHMENT_RESOURCE_TYPES = Object.keys(COLLECTION_PATHS) as AttachmentResourceType[];
 
-type AttachmentResourceType = (typeof ATTACHMENT_RESOURCE_TYPES)[number];
+// Polarion IDs list the path parameters in order. Use the same templates for links.content.
+const PARAMETER = /\{\w+\}/g;
+const CONTENT_PATHS = Object.values(COLLECTION_PATHS).map(
+  (path) => new RegExp("^" + path.replace(PARAMETER, "[^/]+") + "/[^/]+/content$"),
+);
 
 export type AttachmentReferenceArgs = {
   contentUrl?: string;
@@ -20,76 +29,13 @@ export type AttachmentReferenceArgs = {
 };
 
 type RouteError = { error: ErrorResponse };
-type ResourceShape = {
-  parts: number;
-  path: (parts: string[]) => string;
-};
-
-const RESOURCE_SHAPES: Record<AttachmentResourceType, ResourceShape> = {
-  document_attachments: {
-    parts: 4,
-    path: ([projectId, spaceId, documentName, attachmentId]) =>
-      `/projects/${encode(projectId)}/spaces/${encode(spaceId)}/documents/${encode(
-        documentName,
-      )}/attachments/${encode(attachmentId)}/content`,
-  },
-  page_attachments: {
-    parts: 4,
-    path: ([projectId, spaceId, pageName, attachmentId]) =>
-      `/projects/${encode(projectId)}/spaces/${encode(spaceId)}/pages/${encode(
-        pageName,
-      )}/attachments/${encode(attachmentId)}/content`,
-  },
-  workitem_attachments: {
-    parts: 3,
-    path: ([projectId, workItemId, attachmentId]) =>
-      `/projects/${encode(projectId)}/workitems/${encode(workItemId)}/attachments/${encode(
-        attachmentId,
-      )}/content`,
-  },
-  testrun_attachments: {
-    parts: 3,
-    path: ([projectId, testRunId, attachmentId]) =>
-      `/projects/${encode(projectId)}/testruns/${encode(testRunId)}/attachments/${encode(
-        attachmentId,
-      )}/content`,
-  },
-  testrecord_attachments: {
-    parts: 6,
-    path: ([projectId, testRunId, testCaseProjectId, testCaseId, iteration, attachmentId]) =>
-      `/projects/${encode(projectId)}/testruns/${encode(testRunId)}/testrecords/${encode(
-        testCaseProjectId,
-      )}/${encode(testCaseId)}/${encode(iteration)}/attachments/${encode(attachmentId)}/content`,
-  },
-  teststepresult_attachments: {
-    parts: 7,
-    path: ([
-      projectId,
-      testRunId,
-      testCaseProjectId,
-      testCaseId,
-      iteration,
-      testStepIndex,
-      attachmentId,
-    ]) =>
-      `/projects/${encode(projectId)}/testruns/${encode(testRunId)}/testrecords/${encode(
-        testCaseProjectId,
-      )}/${encode(testCaseId)}/${encode(iteration)}/teststepresults/${encode(
-        testStepIndex,
-      )}/attachments/${encode(attachmentId)}/content`,
-  },
-};
-
-function encode(value: string | undefined) {
-  return encodeURIComponent(value ?? "");
-}
 
 function basePath(base: URL) {
   if (base.pathname === "/") return "";
   return base.pathname.endsWith("/") ? base.pathname.slice(0, -1) : base.pathname;
 }
 
-function urlForContentPath(path: string, revision: string | undefined) {
+function urlForAttachmentPath(path: string, revision: string | undefined) {
   const base = new URL(polarionConfig().baseUrl);
   const url = new URL(base.toString());
   url.pathname = `${basePath(base)}${path}`;
@@ -112,17 +58,6 @@ function pathWithinBase(url: URL, base: URL): string | undefined {
   return url.pathname.startsWith(`${prefix}/`) ? url.pathname.slice(prefix.length) : undefined;
 }
 
-function isAttachmentContentPath(path: string) {
-  return [
-    /^\/projects\/[^/]+\/spaces\/[^/]+\/documents\/[^/]+\/attachments\/[^/]+\/content$/,
-    /^\/projects\/[^/]+\/spaces\/[^/]+\/pages\/[^/]+\/attachments\/[^/]+\/content$/,
-    /^\/projects\/[^/]+\/workitems\/[^/]+\/attachments\/[^/]+\/content$/,
-    /^\/projects\/[^/]+\/testruns\/[^/]+\/attachments\/[^/]+\/content$/,
-    /^\/projects\/[^/]+\/testruns\/[^/]+\/testrecords\/[^/]+\/[^/]+\/[^/]+\/attachments\/[^/]+\/content$/,
-    /^\/projects\/[^/]+\/testruns\/[^/]+\/testrecords\/[^/]+\/[^/]+\/[^/]+\/teststepresults\/[^/]+\/attachments\/[^/]+\/content$/,
-  ].some((pattern) => pattern.test(path));
-}
-
 function resolveContentUrl(
   rawUrl: string,
   revision: string | undefined,
@@ -132,9 +67,7 @@ function resolveContentUrl(
 
   try {
     const trimmed = rawUrl.trim();
-    if (trimmed.startsWith("/projects/")) {
-      url = urlForRestRelative(trimmed);
-    } else if (trimmed.startsWith("projects/")) {
+    if (trimmed.startsWith("/projects/") || trimmed.startsWith("projects/")) {
       url = urlForRestRelative(trimmed);
     } else {
       url = new URL(trimmed, base);
@@ -156,7 +89,7 @@ function resolveContentUrl(
   }
 
   const relativePath = pathWithinBase(url, base);
-  if (!relativePath || !isAttachmentContentPath(relativePath)) {
+  if (!relativePath || !CONTENT_PATHS.some((pattern) => pattern.test(relativePath))) {
     return {
       error: makeError(
         403,
@@ -177,28 +110,34 @@ function resolveContentUrl(
   return { url };
 }
 
-function resolveResourceId(
+export function resolveAttachmentPath(
   resourceType: AttachmentResourceType,
-  resourceId: string,
-  revision: string | undefined,
+  id: string,
+  target: "collection" | "attachment" | "content",
+  revision?: string,
 ): { url: URL } | RouteError {
-  const shape = RESOURCE_SHAPES[resourceType];
-  const parts = resourceId.split("/");
+  const collection = COLLECTION_PATHS[resourceType];
+  const template = target === "collection" ? collection : collection + "/{attachmentId}";
+  const parts = id.split("/");
+  const count = template.match(PARAMETER)!.length;
 
   if (
-    parts.length !== shape.parts ||
+    parts.length !== count ||
     parts.some((part) => part === "" || part === "." || part === "..")
   ) {
     return {
       error: makeError(
         400,
-        "Invalid attachment resourceId",
-        `${resourceType} resource IDs must have ${shape.parts} slash-separated parts, none empty, "." or "..".`,
+        target === "collection" ? "Invalid attachment parentId" : "Invalid attachment resourceId",
+        `${resourceType} IDs must have ${count} slash-separated parts, none empty, "." or "..".`,
       ),
     };
   }
 
-  return { url: urlForContentPath(shape.path(parts), revision) };
+  let index = 0;
+  let path = template.replace(PARAMETER, () => encodeURIComponent(parts[index++]));
+  if (target === "content") path += "/content";
+  return { url: urlForAttachmentPath(path, revision) };
 }
 
 export function resolveAttachmentContentUrl(
@@ -216,7 +155,7 @@ export function resolveAttachmentContentUrl(
 
   if (args.contentUrl) return resolveContentUrl(args.contentUrl, args.revision);
   if (args.resourceType && args.resourceId) {
-    return resolveResourceId(args.resourceType, args.resourceId, args.revision);
+    return resolveAttachmentPath(args.resourceType, args.resourceId, "content", args.revision);
   }
 
   return {

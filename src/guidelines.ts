@@ -1,6 +1,6 @@
 export const DEFAULT_GUIDELINES = `This server allows you to interact with Polarion.
 
-It exposes search, code, and read_attachment by default. Clients that already sandbox tools can opt out of Code Mode with ?codemode=false on /mcp. That switch lists curated Polarion operationId tools plus read_attachment. It does not expose raw OpenAPI.
+It exposes search, code, read_attachment, and write_attachment by default. Clients that already sandbox tools can opt out of Code Mode with ?codemode=false on /mcp. That switch lists curated Polarion operationId tools plus both attachment tools. It does not expose raw OpenAPI.
 
 Use search first when you need to discover the available Polarion functions, parameter shapes, or return shapes.
 
@@ -11,6 +11,10 @@ Inside code, call functions through codemode.*.
 Use read_attachment only after code has returned exact Polarion attachment metadata. Pass the
 attachment links.content value as contentUrl when available; otherwise pass resourceType and the
 full JSON:API resourceId.
+
+Use write_attachment to create one file with parentId or replace one with its full resourceId
+and current fileName. Supply UTF-8 text or set encoding to base64 for binary data. The full
+MCP request including encoding and JSON must fit in 4 MiB.
 
 Prefer project-scoped work over all-project reads.
 

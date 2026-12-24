@@ -610,3 +610,132 @@ test(
     assert.deepEqual(gate.seen, ["running"]);
   },
 );
+
+test(
+  "write_attachment creates text and replaces it with binary data in either MCP mode",
+  { timeout: 10_000 },
+  async (t) => {
+    const uploads = [];
+    const id = "PRJ/WI-1/5-example.bin";
+    const { url } = await fixture(t, async (request, response) => {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const form = await new Response(Buffer.concat(chunks), {
+        headers: { "content-type": request.headers["content-type"] },
+      }).formData();
+      uploads.push({
+        method: request.method,
+        path: request.url,
+        auth: request.headers.authorization,
+        form,
+      });
+      if (request.method === "POST") {
+        response.writeHead(201, { "content-type": "application/json" });
+        response.end(JSON.stringify({ data: [{ type: "workitem_attachments", id }] }));
+      } else response.writeHead(204).end();
+    });
+    const args = { resourceType: "workitem_attachments", fileName: "example.bin" };
+    const text = "Example \u2603";
+    const created = await call(url, "write_attachment", {
+      ...args,
+      parentId: "PRJ/WI-1",
+      title: "Example",
+      content: text,
+    });
+    assert.deepEqual(created.body.result.structuredContent, {
+      kind: "attachment_write",
+      action: "created",
+      id,
+      byteLength: Buffer.byteLength(text),
+    });
+    const [post] = uploads;
+    assert.equal(post.method, "POST");
+    assert.equal(post.path, "/polarion/rest/v1/projects/PRJ/workitems/WI-1/attachments");
+    assert.equal(post.auth, "Bearer runtime-test-token");
+    assert.deepEqual(JSON.parse(post.form.get("resource")), {
+      data: [
+        { type: args.resourceType, attributes: { fileName: args.fileName, title: "Example" } },
+      ],
+    });
+    assert.equal(post.form.get("files").name, args.fileName);
+    assert.equal(await post.form.get("files").text(), text);
+
+    const replaced = await call(
+      url,
+      "write_attachment",
+      { ...args, resourceId: id, encoding: "base64", content: "AP+A" },
+      { query: "?codemode=false" },
+    );
+    assert.deepEqual(replaced.body.result.structuredContent, {
+      kind: "attachment_write",
+      action: "replaced",
+      id,
+      byteLength: 3,
+    });
+    assert.equal(uploads.length, 2);
+    const patch = uploads[1];
+    assert.equal(patch.method, "PATCH");
+    assert.equal(
+      patch.path,
+      "/polarion/rest/v1/projects/PRJ/workitems/WI-1/attachments/5-example.bin",
+    );
+    assert.deepEqual(JSON.parse(patch.form.get("resource")), {
+      data: { type: args.resourceType, id },
+    });
+    assert.equal(patch.form.get("content").name, args.fileName);
+    assert.deepEqual(await patch.form.get("content").bytes(), Uint8Array.of(0, 255, 128));
+  },
+);
+
+test(
+  "write_attachment rejects unsafe uploads before sending and refuses redirects",
+  { timeout: 10_000 },
+  async (t) => {
+    let requests = 0;
+    const { url } = await fixture(t, (_request, response) => {
+      requests++;
+      response.writeHead(307, { location: "/login" }).end();
+    });
+    const args = {
+      resourceType: "workitem_attachments",
+      parentId: "PRJ/WI-1",
+      fileName: "sample.txt",
+      content: "hello",
+    };
+    for (const invalid of [
+      { parentId: undefined },
+      { resourceId: "PRJ/WI-1/1-sample.txt" },
+      { parentId: "PRJ/WI-1/1-sample.txt" },
+      { parentId: "PRJ/.." },
+      { encoding: "base64", content: "!!!!" },
+      { fileName: "test\r\nX: value" },
+      { contentType: "text/plain\r\nX: value" },
+    ]) {
+      const { body } = await call(url, "write_attachment", { ...args, ...invalid });
+      assert.equal(body.result.isError, true);
+      assert.equal(requests, 0);
+    }
+    const { body } = await call(url, "write_attachment", args);
+    assert.equal(body.result.isError, true);
+    assert.equal(JSON.parse(body.result.content[0].text).status_code, 502);
+    assert.equal(requests, 1);
+  },
+);
+
+test(
+  "write_attachment warns when creation succeeds without a usable ID",
+  { timeout: 10_000 },
+  async (t) => {
+    const { url } = await fixture(t, (_request, response) => response.writeHead(201).end("{}"));
+    const { body } = await call(url, "write_attachment", {
+      resourceType: "workitem_attachments",
+      parentId: "PRJ/WI-1",
+      fileName: "example.txt",
+      content: "hi",
+    });
+    const result = body.result.structuredContent;
+    assert.equal(result.action, "created");
+    assert.equal(result.id, undefined);
+    assert.match(result.warning, /before retrying/i);
+  },
+);

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { polarionConfig } from "./config";
+import { registerAttachmentWriteTool } from "./attachment-write";
 import { registerAttachmentTool } from "./attachments";
 import { registerGeneratedTools } from "./generated/register-generated-tools";
 import { registerCodeTool } from "./tools/code";
@@ -13,6 +14,7 @@ const SERVER_INFO = {
 export function createServer(codemode = true): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: polarionConfig().guidelines });
   registerAttachmentTool(server);
+  registerAttachmentWriteTool(server);
   if (codemode) {
     registerSearchTool(server);
     registerCodeTool(server);

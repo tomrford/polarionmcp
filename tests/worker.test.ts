@@ -75,6 +75,7 @@ describe("worker HTTP", () => {
         "code",
         "read_attachment",
         "search",
+        "write_attachment",
       ]);
     },
   );
@@ -86,16 +87,17 @@ describe("worker HTTP", () => {
 });
 
 describe("MCP public surface", () => {
-  test("default /mcp exposes search, code, and read_attachment", async () => {
+  test("default /mcp exposes search, code, and attachment tools", async () => {
     const { body } = await mcp("/mcp", "tools/list");
     const names = (body.result?.tools ?? []).map((tool) => tool.name).sort();
-    expect(names).toEqual(["code", "read_attachment", "search"]);
+    expect(names).toEqual(["code", "read_attachment", "search", "write_attachment"]);
   });
 
-  test("?codemode=false exposes curated Polarion tools plus read_attachment", async () => {
+  test("?codemode=false exposes curated Polarion tools plus attachment tools", async () => {
     const { body } = await mcp("/mcp?codemode=false", "tools/list");
     const names = (body.result?.tools ?? []).map((tool) => tool.name);
     expect(names).toContain("read_attachment");
+    expect(names).toContain("write_attachment");
     expect(names).toContain("getProjects");
     expect(names).toContain("getWorkItems");
     expect(names).toContain("patchWorkItem");

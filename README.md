@@ -4,11 +4,11 @@ MCP server that exposes Polarion ALM's REST API to AI coding agents through
 [Model Context Protocol](https://modelcontextprotocol.io).
 
 The public default surface is small: agents discover operations with `search`,
-compose calls inside `code`, and read attachment bytes with `read_attachment`.
+compose calls inside `code`, and use `read_attachment` and `write_attachment` for files.
 The generated Polarion operation coverage stays broad. Clients that already
 sandbox tools can opt out of Code Mode with `?codemode=false` on the same `/mcp`
 URL. That switch lists the curated Polarion `operationId` tools plus
-`read_attachment`. It does not expose raw OpenAPI.
+both attachment tools. It does not expose raw OpenAPI.
 
 Background on the code-mode pattern:
 
@@ -26,6 +26,10 @@ Background on the code-mode pattern:
   the attachment `links.content` URL, or `resourceType` plus the full JSON:API
   attachment `id`, and returns supported image or UTF-8 text content. Text replies put
   the file contents first and JSON metadata in a second text block.
+- **`write_attachment`** — upload one file to a Polarion resource or replace
+  an existing attachment in place. Both actions return the attachment `id`
+  and byte count. If Polarion accepts a new file without returning an ID,
+  the tool returns a warning. Check the attachment list before retrying.
 
 A typical agent flow:
 
@@ -59,6 +63,12 @@ controls which operations are exposed — see [docs/allowlist.md](docs/allowlist
   returns the smaller result when it fits the configured inline budget. JPEG,
   GIF, WebP, and larger PNGs are returned unchanged. Image dimensions and visible pixels
   are preserved; oversized images return metadata.
+- `write_attachment` sends one multipart upload outside Code Mode. Pass
+  `resourceType`, `fileName`, and `content` with either the owner's `parentId`
+  to create a file or the full attachment `resourceId` to replace its contents.
+  For replacement, use the current file name from the attachment metadata.
+  Content defaults to UTF-8 text. For binary files use `encoding: "base64"`.
+  The 4 MiB MCP request limit includes JSON and base64 overhead.
 - Auth stays host-side. The sandboxed `code` path never receives credentials.
 
 ## Client configuration

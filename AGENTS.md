@@ -3,8 +3,8 @@ Default to using pnpm and Node in this repo.
 ## Repo Shape
 
 - MCP server for Polarion ALM, hosted on workerd
-- Public default surface: `search`, `code`, `read_attachment`
-- `POST /mcp?codemode=false` lists curated Polarion `operationId` tools plus `read_attachment`
+- Public default surface: `search`, `code`, `read_attachment`, `write_attachment`
+- `POST /mcp?codemode=false` lists curated Polarion `operationId` tools plus `read_attachment` and `write_attachment`
 - `code` executes JavaScript in a Dynamic Worker isolate against generated `codemode.*` operations
 - Generated operation names match Polarion OpenAPI `operationId`
 - Allowed API surface is defined by the checked-in allowlist; see `docs/allowlist.md`
